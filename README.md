@@ -1,15 +1,27 @@
 # Swirlbox 漩涡盒
 
-浏览器里的二维流体求解器和互动页面，原名“流体实验室”。
+Interactive fluid dynamics in your browser: **https://ryan-huang2018.github.io/swirlbox/**
 
-AI 录入信息：2026-12-23；平台=claude.ai Claude Code 云会话（经项目线程）；Agent=Claude Code；模型=未记录（运行平台不允许在仓库文件里写模型标识）；审核=用户尚未审核。
-2026-12-23 同日追加（同一平台、Agent、模型）：进阶页的旗子、鱼、血细胞、冷热对流和相应的对比算例；审核=另一个 Agent 独立复核，用户尚未审核。
+![Two flags flapping side by side in a stream](site/preview.jpg)
 
-- `site/`：网页本体。`solver.js` 求解器，`bodies.js` 会动会变形的物体（浸没边界、旗子、鱼、细胞），`scenes.js` 进阶页的四个场景，`lab.js` 水槽、形状和关卡，`cases.js` 对比算例，`app.js` 界面，`text.js` 英文文案和“准不准”页，`kernel.js` 由 `kernel/build.sh` 生成，`bench.js` 由 `validation/collect.js` 生成。
-- `kernel/`：内层循环的 C 源码和构建脚本（clang + wasm-ld）。
-- `validation/`：`node run.js dfg-2d-2 40` 跑一个算例；`node collect.js` 汇总到网页；`node levels.js drag fish` 不开网页试玩一个关卡；`node scenes.js fish 8000` 不开网页跑一个场景；`node extremes.js` 把主要滑块推到两头、手指乱划，看有没有算崩。`results/` 是双精度原始结果。
+Draw an obstacle and watch the vortices form. Pull a flapping flag, feed a swimming fish, squeeze blood cells through a narrow throat, or paint heat into still fluid. Nothing is pre-recorded: your own device solves the two-dimensional flow with a lattice Boltzmann method. The page is in Chinese and English.
 
-方法全部来自公开文献，出处见 `solver.js` 和 `bodies.js` 开头。
-参考值：Schäfer & Turek 1996 表 3、表 4；Ghia 等 1982 表 I（方腔数值经他人整理的公开表格转录，未对照原文 PDF）；最大升力系数的细网格值 0.986 来自 FeatFlow 网站 “DFG benchmark 2D-2 (Re=100)” 页（最密一级 0.9859）。
-旗子：Goza & Colonius arXiv:1610.01115 表 1、表 2；鱼：Kern & Koumoutsakos 2006 二维算例；热对流：de Vahl Davis 1983，数值转引自 arXiv:1412.2866 表 2，未对照原文。血细胞没有找到可逐项对照的数值，只作演示。
-旗子、鱼、热对流三组参考值由网页读取工具从 PDF 摘出，未逐页对照原文排版。
+It is meant for teaching and for curious people of any age. It is not an engineering tool.
+
+**How accurate is it?** The Accuracy page compares the solver with published results item by item, including the ones that do not match. The raw numbers are in `validation/results/`. For the blood cells no published numbers were found to compare with, so they are only a demonstration.
+
+**Run it yourself.** Serve the `site/` folder with any static web server, for example `python3 -m http.server -d site`, then open http://localhost:8000. There is nothing to install or build. The validation cases need Node.js: `cd validation && node run.js dfg-2d-1 20`.
+
+The code was written with AI assistance (Claude Code). File guide and reference sources: [NOTES.md](NOTES.md) (in Chinese).
+
+By [Qiuxiang (Ryan) Huang](https://ryan-huang2018.github.io/).
+
+## 中文
+
+在浏览器里玩流体：画一个障碍物，看漩涡怎么甩出来；拉一把飘动的旗子，喂一条自己游的鱼，让血细胞挤过窄口，或者用手指涂热涂冷。画面不是录好的，是你的设备用格子玻尔兹曼方法现场算出来的二维流动。
+
+适合教学演示和各个年龄对流体好奇的人，不能用来做工程设计。“准不准”页把结果和公开发表的数值逐项对照，没对上的也列出来。原始数值在 `validation/results/`。血细胞没有找到能对照的公开数值，只作演示。
+
+想在自己电脑上运行：`python3 -m http.server -d site`，再打开 http://localhost:8000。
+
+代码在 AI（Claude Code）协助下编写。

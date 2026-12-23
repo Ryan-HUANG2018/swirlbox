@@ -123,3 +123,4 @@ progress{width:100%;max-width:520px;height:10px;accent-color:var(--accent)}
   td,td:first-child{font-size:14px}th{font-size:13px}th,td{padding-right:6px}dd{font-size:24px}svg.plot{height:300px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:400px){#acc td{font-size:10.5px;overflow-wrap:anywhere}#acc td:first-child{font-size:11px;padding-right:0}#acc th{font-size:12px;hyphens:auto}#acc th,#acc td{padding-right:4px}}
+footer{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:center;align-items:center;margin:28px auto 32px;font-size:14px;color:var(--soft)}footer a{color:inherit;padding:10px 0}

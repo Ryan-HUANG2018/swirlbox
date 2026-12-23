@@ -1,5 +1,6 @@
 /* Chinese lives in the HTML and in the first slot of tr(); English lives here. */
 var FLOW_EN = {
+  site: 'Home page', code: 'Source code',
   name: 'Swirlbox', nLab: 'Lab', nSce: 'Advanced', nLev: 'Challenges', again: 'Start again', nAcc: 'Accuracy', hint: 'Press and drag to draw an obstacle',
   hShape: 'Ready-made shapes', pen: 'Pen', rub: 'Eraser', width: 'Width', angle: 'Angle', undo: 'Undo', clear: 'Clear',
   hFlow: 'Flow', speed: 'Speed', vVort: 'Vortices', vSpeed: 'Speed', vPress: 'Pressure', streaks: 'Tracers', pause: 'Pause',
