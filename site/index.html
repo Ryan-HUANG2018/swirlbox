@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Swirlbox 漩涡盒</title>
+<meta name="claude:search" content="An interactive two-dimensional water tunnel in the browser. Draw any shape, change the flow speed and watch vortices form in teal and orange on a dark ground, with live drag and lift. An advanced page has a flapping flag, freely swimming fish, blood cells squeezing through a throat and heat-driven convection to paint with a finger. Four challenge levels ask for less drag, a calm wake, a wing or a delivered stream of ink. An accuracy page compares the solver with published benchmark cases. Also called flow lab, 流体实验室, fluid simulator, wind tunnel game, CFD playground.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 data-i="name">Swirlbox 漩涡盒</h1>
+  <nav>
+    <a href="#lab" data-i="nLab">实验</a>
+    <a href="#scenes" data-i="nSce">进阶</a>
+    <a href="#levels" data-i="nLev">挑战</a>
+    <a href="#accuracy" data-i="nAcc">准不准</a>
+  </nav>
+  <button id="lang" type="button">English</button>
+  <button id="look" type="button"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2Z"/></svg></button>
+</header>
+
+<main>
+<section id="tank" aria-label="水槽">
+  <canvas id="field"></canvas>
+  <canvas id="over" tabindex="0" role="application"></canvas>
+  <p id="hint" data-i="hint">按住拖动，画一个障碍物</p>
+  <p id="toast" role="status"></p>
+</section>
+
+<section id="console">
+  <div id="tools">
+    <div class="seg" id="tool">
+      <button type="button" data-v="pen" aria-pressed="true" data-i="pen">笔</button>
+      <button type="button" data-v="rub" aria-pressed="false" data-i="rub">橡皮</button>
+    </div>
+    <label class="range" id="widthRow"><span data-i="width">笔粗</span><input id="width" type="range" min="1.5" max="9" step="0.5" value="4"></label>
+    <button type="button" id="undo" data-i="undo">撤销</button>
+    <button type="button" id="clear" data-i="clear">清空</button>
+    <button type="button" id="again" data-i="again" hidden>重新开始</button>
+    <button type="button" id="pause" aria-pressed="false" data-i="pause">暂停</button>
+  </div>
+  <div id="levelbar" hidden></div>
+  <div id="scenebar" hidden></div>
+  <div class="cols">
+    <div class="shapes" id="shapeBox">
+      <h2 data-i="hShape">现成的形状</h2>
+      <div id="presets"></div>
+      <label class="range" id="angleRow"><span data-i="angle">迎角</span><input id="angle" type="range" min="-30" max="30" step="1" value="0"><output id="angleOut">0°</output></label>
+    </div>
+    <div id="sceneCtl" hidden></div>
+    <div class="flow">
+      <h2 data-i="hFlow">水流</h2>
+      <label class="range" id="reRow"><span data-i="speed">流速</span><input id="re" type="range" min="20" max="300" step="5" value="150"><output id="reOut">Re 150</output></label>
+      <div class="seg" id="view">
+        <button type="button" data-v="0" aria-pressed="true" data-i="vVort">涡旋</button>
+        <button type="button" data-v="1" aria-pressed="false" data-i="vSpeed">速度</button>
+        <button type="button" data-v="2" aria-pressed="false" data-i="vPress">压力</button>
+      </div>
+      <p id="key"></p>
+      <button type="button" id="streaks" aria-pressed="true" data-i="streaks">示踪粒子</button>
+    </div>
+    <div class="meter">
+      <h2 data-i="hMeter">水对它的力</h2>
+      <dl>
+        <div><dt data-i="drag">阻力系数</dt><dd id="cd">–</dd></div>
+        <div><dt data-i="lift">升力系数</dt><dd id="cl">–</dd></div>
+        <div><dt data-i="st">脱涡频率 St</dt><dd id="st">–</dd></div>
+      </dl>
+      <canvas id="trace" aria-hidden="true"></canvas>
+      <p class="fine" id="meterNote" data-i="meterNote">系数都按同一个参考宽度（方块或圆柱的边长 32 格）换算，所以流速相同时，数值越大，力越大。</p>
+    </div>
+  </div>
+</section>
+
+<section id="about">
+  <div><h2 data-i="a1h">颜色是什么</h2><p data-i="a1">默认画的是涡量，也就是水在原地打转的快慢。橙色逆时针转，青色顺时针转，颜色越鲜明转得越快。圆柱后面一橙一青交替甩出去的，就是卡门涡街。</p></div>
+  <div><h2 data-i="a2h">怎么算的</h2><p data-i="a2">这不是预录动画。你的设备在用格子玻尔兹曼方法解二维不可压缩流动，网格 480 × 192，障碍物受的力由流体在它表面交换的动量加起来得到。</p></div>
+  <div><h2 data-i="a3h">能信多少</h2><p data-i="a3">同一个求解器跑过有公开答案的经典算例，对上和没对上的都写在<a href="#accuracy">准不准</a>里。水槽上下有边界，所以这里的阻力系数比开阔水域里的偏大。</p></div>
+</section>
+
+<article id="acc" hidden></article>
+</main>
+<script src="kernel.js"></script>
+<script src="solver.js"></script>
+<script src="bodies.js"></script>
+<script src="scenes.js"></script>
+<script src="lab.js"></script>
+<script src="cases.js"></script>
+<script src="bench.js"></script>
+<script src="text.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
