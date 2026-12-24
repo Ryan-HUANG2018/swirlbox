@@ -114,11 +114,13 @@ progress{width:100%;max-width:520px;height:10px;accent-color:var(--accent)}
 .refs{font-size:15px}.refs li{overflow-wrap:anywhere}
 
 #scenebar .goal{font-size:18px;line-height:1.5;color:var(--ink);margin:18px 0 0;max-width:62ch}
+#acts{display:flex;gap:8px}#console #acts button{background:var(--on);color:var(--onInk);font-weight:600}#console #acts button:disabled{background:var(--well);color:var(--ink)}
+#scenebar .picks{grid-template-columns:repeat(3,1fr)}
 .pick{display:grid;grid-template-columns:auto minmax(0,220px);gap:12px;align-items:center;justify-content:space-between}
 
-@media(max-width:900px){#about,.two,.task{grid-template-columns:1fr}.picks{grid-template-columns:1fr 1fr}}
+@media(max-width:900px){#about,.two,.task{grid-template-columns:1fr}#console .picks{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){header,main{width:calc(100% - 20px)}header{padding:6px 10px 8px 18px;gap:0 4px;margin-top:10px}header h1{flex:1;font-size:19px}nav{order:3;flex-basis:100%}nav{gap:0}nav a{flex:1 1 auto;padding:0 8px;font-size:15px}
-  #console{padding:12px 14px 22px;border-radius:24px}#tools .seg,#tools .range{flex:1 1 140px}#tools>button{flex:1 0 auto;padding:0 8px}#hint{font-size:14px;top:8px;padding:1px 12px}
+  #console{padding:12px 14px 22px;border-radius:24px}#tools .seg,#tools .range{flex:1 1 140px}#tools>button,#acts button{flex:1 0 auto;padding:0 8px}#acts{flex:1 0 100%}#hint{font-size:14px;top:8px;padding:1px 12px}
   #console #presets button{font-size:13px}.pick{grid-template-columns:1fr;gap:4px}#about{padding-inline:14px}#acc .lead{padding-inline:8px}.card{border-radius:24px;padding:20px 14px}
   td,td:first-child{font-size:14px}th{font-size:13px}th,td{padding-right:6px}dd{font-size:24px}svg.plot{height:300px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

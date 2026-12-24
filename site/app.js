@@ -22,9 +22,10 @@
       else if (m.load !== undefined) scene = null;
       else if (scene && m.par) scene.set(m.par);
       if (scene) {
-        if (m.touch) for (const q of m.touch) scene.touch(...q);
+        if (m.touch) for (const q of m.touch) scene.touch(...q); if (m.act && scene.act) scene.act(m.act);
         const t0 = performance.now(); let ok = true, n = 0;
-        while (ok && n < m.steps * 2 && performance.now() - t0 < m.budget) { ok = scene.run(20); n += 20; }
+        const slowFlow = scene.pace || 2, most = m.budget * (scene.pace ? 1.5 : 1); // very slow flows need many steps per picture
+        while (ok && n < m.steps * slowFlow && performance.now() - t0 < most) { ok = scene.run(20); n += 20; }
         if (!ok) scene = scenes.load(m.sname, m.now);
         scenes.pack(m.out, m.uv); const s = scene.stats(), trace = Float32Array.from(s.line);
         self.postMessage({ t: 'frame', ok, n, U: scene.U, out: m.out, uv: m.uv, seq: m.seq, stats: s, trace, dots: [], draw: scene.draw(), G: { nx: scene.nx, ny: scene.ny, open: !!scene.open, wall: !!scene.wall } }, [m.out.buffer, m.uv.buffer, trace.buffer]); return;
@@ -162,6 +163,19 @@
       c.fillStyle = dark() ? '#070b12' : '#fbfaf7'; // eyes
       for (const [a, b] of [[l[4], l[5]], [r[n - 6], r[n - 5]]]) { const mx = (l[4] + r[n - 6]) / 2, my = (l[5] + r[n - 5]) / 2; c.beginPath(); c.arc(sx(mx + 0.55 * (a - mx)), sy(my + 0.55 * (b - my)), 0.62 * S, 0, 7); c.fill(); }
     }
+    if (draw.ink) {
+      const cols = draw.face ? [gold, dark() ? '#a8431a' : '#7c2f0c'] : [dark() ? '#3fe0d0' : '#0e8a7e', gold, dark() ? '#f2a57e' : '#c65a1e'], a = Math.max(1.6 * dpr, 0.86 * S), xy = draw.ink;
+      cols.forEach((col, q) => { c.fillStyle = col; for (let k = 0; k < draw.kind.length; k++) if (draw.kind[k] === q) c.fillRect(sx(xy[2 * k]) - a / 2, sy(xy[2 * k + 1]) - a / 2, a, a); });
+      const [x, y, r] = draw.rod; c.fillStyle = ink; c.beginPath(); c.arc(sx(x), sy(y), r * S, 0, 7); c.fill();
+    }
+    if (draw.ball) {
+      const [x, y, r, t] = draw.ball, X = sx(x), Y = sy(y), n = Math.hypot(...draw.force), z = Math.min(1, 60 / Math.max(1e-6, n * 16)) * 16;
+      c.strokeStyle = dark() ? '#070b12' : '#fbfaf7'; c.lineWidth = 1.6 * S; for (const q of [0, 2.0944, 4.1888]) { c.beginPath(); c.moveTo(X, Y); c.lineTo(X + 0.8 * r * S * Math.cos(t + q), Y - 0.8 * r * S * Math.sin(t + q)); c.stroke(); }
+      if (n > 0.05) { // arrow: force from the water on the ball
+        const ex = X + draw.force[0] * z * S, ey = Y - draw.force[1] * z * S, g = Math.atan2(ey - Y, ex - X), h = 5 * S; c.strokeStyle = c.fillStyle = gold; c.lineWidth = 2 * S; c.beginPath(); c.moveTo(X, Y); c.lineTo(ex, ey); c.stroke();
+        c.beginPath(); c.moveTo(ex + h * Math.cos(g), ey + h * Math.sin(g)); c.lineTo(ex + h * Math.cos(g + 2.3), ey + h * Math.sin(g + 2.3)); c.lineTo(ex + h * Math.cos(g - 2.3), ey + h * Math.sin(g - 2.3)); c.fill();
+      }
+    }
     if (draw.cells) {
       c.save(); c.beginPath(); c.rect(sx(0), sy(G.ny), G.nx * S, G.ny * S); c.clip(); c.lineWidth = Math.max(1.4 * dpr, 0.9 * S);
       for (const [p, hard] of draw.cells) for (const off of [0, -draw.wrap, draw.wrap]) {
@@ -170,7 +184,7 @@
       }
       c.restore();
     }
-    if (pointer && scene !== 'fish' && !draw.hold) { c.strokeStyle = scene === 'heat' ? (par.brush === 'cold' ? '#3fe0d0' : '#f2a57e') : ink; c.globalAlpha = down ? 1 : 0.5; c.lineWidth = 1.5 * dpr; c.beginPath(); c.arc(sx(pointer[0]), sy(pointer[1]), (scene === 'heat' ? 9 : 12) * S, 0, 7); c.stroke(); c.globalAlpha = 1; }
+    if (pointer && scene !== 'fish' && scene !== 'unmix' && scene !== 'ball' && !draw.hold) { c.strokeStyle = scene === 'heat' ? (par.brush === 'cold' ? '#3fe0d0' : '#f2a57e') : ink; c.globalAlpha = down ? 1 : 0.5; c.lineWidth = 1.5 * dpr; c.beginPath(); c.arc(sx(pointer[0]), sy(pointer[1]), (scene === 'heat' ? 9 : 12) * S, 0, 7); c.stroke(); c.globalAlpha = 1; }
   }
   function paintOver() {
     ctx.clearRect(0, 0, W, H);
@@ -210,8 +224,8 @@
     frame = out; flow = uv; stats = m.stats; dots = m.dots; draw = m.draw; if (m.n) lastN = m.n;
     if (m.G.nx !== G.nx || m.G.ny !== G.ny) { G = m.G; for (let k = 0; k < P; k++) { px[k] = Math.random() * G.nx; py[k] = Math.random() * G.ny; } resize(); } G = m.G;
     if (!m.ok) toast(tr('这一下算崩了，水流已经从头开始。', 'The computation broke down there. The flow has restarted.'));
-    if (streaks) moveTracers(m.n * m.U);
-    paint(); if (scene) sceneReadouts(m.trace); else readouts(m.trace); if (level) gauges();
+    if (streaks && scene !== 'unmix') moveTracers(m.n * m.U);
+    paint(); if (scene) { follow(); sceneReadouts(m.trace); } else readouts(m.trace); if (level) gauges();
   };
   const noSolver = m => { $('hint').hidden = false; $('hint').textContent = tr('这个浏览器没能启动计算：', 'The solver could not start in this browser: ') + m; };
   if (worker) worker.onerror = e => noSolver(e.message || '');
@@ -363,13 +377,27 @@
       rows: [['传热倍数 Nu', 'Heat transfer, Nu', v => v.toFixed(2)], ['雷诺数', 'Reynolds number', v => Math.round(v)]], line: ['传热倍数', 'Heat transfer'], meter: ['带走多少热', 'Heat carried'],
       note: ['Nu 是流动带走的热和流体静止时的比值，静止时等于 1。流体按空气算（普朗特数 0.71）。', 'Nu compares the heat carried by the flow with the heat carried if the fluid stood still, where it is 1. The fluid is air (Prandtl number 0.71).'] }
   };
+  Object.assign(SC, {
+    unmix: { name: ['搅匀了还能倒回去？', 'Can you unstir it?'], par: { Re: 0.05, ink: 'face' }, hint: ['拖动小棒搅一搅，再按“倒着搅回去”', 'Drag the rod to stir, then press “Unstir”'],
+      text: ['先把墨水搅乱，再让小棒沿原路一步步退回去。先猜一猜：蜂蜜里的墨会怎样，清水里的呢？', 'Stir the ink into a mess, then let the rod retrace its path step by step. Guess first: what will the ink do in honey, and what in water?'],
+      acts: [['stir', '替我搅一圈', 'Stir for me'], ['back', '倒着搅回去', 'Unstir']],
+      ctl: [['seg', 'Re', ['液体', 'Liquid'], [[0.05, '蜂蜜', 'Honey'], [2, '糖浆', 'Syrup'], [60, '清水', 'Water']]], ['seg', 'ink', ['图案', 'Picture'], [['face', '笑脸', 'Face'], ['drops', '三滴墨', 'Three drops']]]],
+      rows: [['回到原位', 'Back in place', v => Math.round(100 * v) + '%'], ['平均离家', 'Mean distance', v => (100 * v).toFixed(1) + '%'], ['雷诺数', 'Reynolds number', v => v]], line: ['墨点平均离家多远', 'Mean distance of the ink from home'], meter: ['墨回家了吗', 'Did the ink get home?'],
+      note: ['离出发点不到 3 格（小棒直径的四分之一）的墨点算回到原位，平均离家以水槽宽度为 100%。雷诺数按小棒的直径和最快速度算。三种液体里小棒走得一样快，只有黏度不同。墨点只随水走，这里没有算分子扩散。', 'A point of ink counts as back in place within 3 cells of its start, a quarter of the rod’s width. Mean distance is relative to the width of the tank. The Reynolds number uses the diameter and top speed of the rod. The rod moves equally fast in all three liquids; only the viscosity differs. The ink is carried by the flow alone, without molecular diffusion.'] },
+    ball: { name: ['会转的球', 'Spinning ball'], par: { spin: 1, Re: 100 }, hint: ['在球上划一下，把它拨转', 'Swipe across the ball to spin it'],
+      text: ['球转起来，会带着贴身的水一起转。一侧的水被加速，另一侧被拖慢，球就被推向快的那一侧。香蕉球和弧圈球就是这样拐弯的。把转速加到 2.5，再看看后面的漩涡。', 'A spinning ball drags the water next to it around. One side speeds up, the other slows down, and the ball is pushed towards the fast side. That is how a curling free kick bends. Raise the spin to 2.5 and watch the vortices behind it.'],
+      ctl: [['range', 'spin', ['转速', 'Spin'], -3, 3, 0.1, v => (v > 0 ? '↻ ' : v < 0 ? '↺ ' : '') + Math.abs(v).toFixed(1)], ['range', 'Re', ['雷诺数', 'Reynolds number'], 40, 200, 10, v => v]],
+      rows: [['升力系数', 'Lift coefficient', v => v.toFixed(2)], ['阻力系数', 'Drag coefficient', v => v.toFixed(2)], ['脱涡频率 St', 'Shedding, St', v => v.toFixed(3)]], line: ['升力', 'Lift'], meter: ['水对球的力', 'Force on the ball'],
+      note: ['转速是球面速度和来流速度的比值。黄色箭头是水推球的方向和大小。这里算的是二维，所以“球”其实是一根很长的圆柱，数值不能直接用到足球上。', 'Spin is the speed of the surface divided by the speed of the stream. The yellow arrow shows the push of the water. The computation is two-dimensional, so the “ball” is really a long cylinder and the numbers do not carry over to a football.'] }
+  });
   const kept = {}; for (const n in SC) kept[n] = { ...SC[n].par };
   const overLabel = () => over.setAttribute('aria-label', scene ? SC[scene].hint[slot()] + tr('。方向键移动，按住空格等于按下手指。', '. Arrow keys move, hold Space to press.') : tr('画图区。方向键移动画笔，按住空格画。', 'Drawing area. Arrow keys move the pen, hold Space to draw.'));
   const slot = () => (lang === 'zh' ? 0 : 1);
   function sceneBar() {
     overLabel();
     const el = $('scenebar'); el.hidden = !scene; $('sceneCtl').hidden = !scene; $('meterNote').textContent = scene ? SC[scene].note[slot()] : lang === 'zh' ? zh.meterNote : FLOW_EN.meterNote;
-    for (const i of ['tool', 'widthRow', 'undo', 'clear']) $(i).hidden = !!scene; $('again').hidden = !scene;
+    for (const i of ['tool', 'widthRow', 'undo', 'clear']) $(i).hidden = !!scene; $('streaks').hidden = scene === 'unmix';
+    $('acts').innerHTML = scene && SC[scene].acts ? SC[scene].acts.map(([v, x, y]) => `<button type="button" data-a="${v}">${tr(x, y)}</button>`).join('') : ''; $('acts').hidden = !$('acts').innerHTML; $('again').hidden = !scene;
     const names = scene ? SC[scene].rows : null, T = lang === 'zh' ? zh : FLOW_EN;
     ['drag', 'lift', 'st'].forEach((n, q) => { const dt = document.querySelector(`dt[data-i=${n}]`); dt.parentNode.hidden = !!names && !names[q]; dt.textContent = names ? (names[q] || ['', ''])[slot()] : T[n]; });
     document.querySelector('[data-i=hMeter]').textContent = scene ? SC[scene].meter[slot()] : T.hMeter; document.querySelector('[data-i=vPress]').textContent = scene === 'heat' ? tr('温度', 'Heat') : T.vPress;
@@ -385,6 +413,7 @@
   function setPar(key, v) { par[key] = v; send.par = { ...par }; gapRow(); }
   $('scenebar').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) enterScene(b.dataset.s); });
   $('sceneCtl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b); setPar(b.dataset.p, SC[scene].ctl.find(c => c[1] === b.dataset.p)[3][+b.dataset.o][0]); });
+  $('acts').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; send.act = b.dataset.a; $('hint').hidden = true; if (paused) $('pause').click(); });
   $('sceneCtl').addEventListener('input', e => { const [type, key, , a, b, c, d] = SC[scene].ctl.find(q => q[1] === e.target.dataset.p), x = +e.target.value, v = type === 'log' ? +(a * (b / a) ** (x / 100)).toPrecision(3) : x; e.target.nextElementSibling.textContent = (type === 'log' ? c : d)(v); setPar(key, v); });
   $('again').addEventListener('click', () => { enterScene(scene); });
   function enterScene(name) {
@@ -393,11 +422,19 @@
     levelBar(); presetUI(); sceneBar(); $('hint').textContent = SC[name].hint[slot()]; $('hint').hidden = false;
     for (const i of ['cd', 'cl', 'st']) $(i).textContent = '–';
   }
+  let phase = '';
+  function follow() { // what the scene itself has changed: a spun ball, the end of an unstirring
+    if (scene === 'ball' && down && stats.spin !== undefined && stats.spin !== par.spin && !send.par) { par.spin = stats.spin; const i = $('sceneCtl').querySelector('[data-p=spin]'); i.value = par.spin; i.nextElementSibling.textContent = SC.ball.ctl[0][6](par.spin); }
+    if (scene !== 'unmix') { phase = ''; return; }
+    const p = stats.phase; $('acts').querySelectorAll('button').forEach(b => { b.disabled = p === 'back' || (b.dataset.a === 'back' && p !== 'stir'); });
+    if (p === 'done' && phase === 'back') { const h = Math.round(100 * stats.rows[0]); toast(h > 80 ? tr(`${h}% 的墨点回到了原位。换成清水再试一次？`, `${h}% of the ink is back in place. Now try it in water?`) : tr(`${h < 1 ? '几乎没有' : '只有 ' + h + '% 的'}墨点回到原位。水有惯性，小棒退回去了，水却没有原路返回。`, `${h < 1 ? 'Hardly any' : 'Only ' + h + '%'} of the ink is back in place. Water has inertia: the rod went back the way it came, the water did not.`)); }
+    phase = p;
+  }
   let sceneSlow = 0;
   function sceneReadouts(line) {
     const I = SC[scene]; if (sceneSlow++ % 6 === 0) I.rows.forEach((r, q) => { const v = stats.rows[q]; $(['cd', 'cl', 'st'][q]).textContent = v === null || !Number.isFinite(v) ? '–' : r[2](v); });
     const c = $('trace'), g = c.getContext('2d'), w = c.width, h = c.height, col = dark() ? '#f2a57e' : '#a94e1c'; g.clearRect(0, 0, w, h);
-    let lo = 1e9, hi = -1e9; for (const v of line) { lo = Math.min(lo, v); hi = Math.max(hi, v); } if (scene !== 'flags') lo = Math.min(0, lo); else { const m = Math.max(0.1, hi, -lo); lo = -m; hi = m; }
+    let lo = 1e9, hi = -1e9; for (const v of line) { lo = Math.min(lo, v); hi = Math.max(hi, v); } if (scene === 'ball') { lo = Math.min(0, lo); hi = Math.max(0.5, hi); } else if (scene !== 'flags') lo = Math.min(0, lo); else { const m = Math.max(0.1, hi, -lo); lo = -m; hi = m; }
     g.font = 14 * dpr + 'px Inter,sans-serif'; g.fillStyle = col; g.fillText(line.length ? I.line[slot()] : '', 2 * dpr, h - 3 * dpr); if (line.length < 2 || hi <= lo) return;
     g.strokeStyle = col; g.lineWidth = 2 * dpr; g.lineJoin = 'round'; g.beginPath(); const full = Math.max(line.length, 120); line.forEach((v, q) => g.lineTo(w * q / (full - 1), (h - 24 * dpr) * (1 - (v - lo) / (hi - lo)) + 3 * dpr)); g.stroke();
   }

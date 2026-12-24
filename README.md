@@ -4,7 +4,7 @@ Interactive fluid dynamics in your browser: **https://ryan-huang2018.github.io/s
 
 ![Two flags flapping side by side in a stream](site/preview.jpg)
 
-Draw an obstacle and watch the vortices form. Pull a flapping flag, feed a swimming fish, squeeze blood cells through a narrow throat, or paint heat into still fluid. Nothing is pre-recorded: your own device solves the two-dimensional flow with a lattice Boltzmann method. The page is in Chinese and English.
+Draw an obstacle and watch the vortices form. Pull a flapping flag, feed a swimming fish, squeeze blood cells through a narrow throat, paint heat into still fluid, unstir a mess of ink in honey, or spin a ball and see which way it is pushed. Nothing is pre-recorded: your own device solves the two-dimensional flow with a lattice Boltzmann method. The page is in Chinese and English.
 
 It is meant for teaching and for curious people of any age. It is not an engineering tool.
 
@@ -18,7 +18,7 @@ By [Qiuxiang (Ryan) Huang](https://ryan-huang2018.github.io/).
 
 ## 中文
 
-在浏览器里玩流体：画一个障碍物，看漩涡怎么甩出来；拉一把飘动的旗子，喂一条自己游的鱼，让血细胞挤过窄口，或者用手指涂热涂冷。画面不是录好的，是你的设备用格子玻尔兹曼方法现场算出来的二维流动。
+在浏览器里玩流体：画一个障碍物，看漩涡怎么甩出来；拉一把飘动的旗子，喂一条自己游的鱼，让血细胞挤过窄口，用手指涂热涂冷，把蜂蜜里搅乱的墨倒着搅回去，或者拨转一个球，看它被推向哪边。画面不是录好的，是你的设备用格子玻尔兹曼方法现场算出来的二维流动。
 
 适合教学演示和各个年龄对流体好奇的人，不能用来做工程设计。“准不准”页把结果和公开发表的数值逐项对照，没对上的也列出来。原始数值在 `validation/results/`。血细胞没有找到能对照的公开数值，只作演示。
 
