@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Swirlbox 漩涡盒</title>
-<meta name="claude:search" content="An interactive two-dimensional water tunnel in the browser. Draw any shape, change the flow speed and watch vortices form in teal and orange on a dark ground, with live drag and lift. An advanced page has a flapping flag, freely swimming fish, blood cells squeezing through a throat and heat-driven convection to paint with a finger. Four challenge levels ask for less drag, a calm wake, a wing or a delivered stream of ink. An accuracy page compares the solver with published benchmark cases. Also called flow lab, 流体实验室, fluid simulator, wind tunnel game, CFD playground.">
+<meta name="claude:search" content="An interactive two-dimensional water tunnel in the browser. Draw any shape, change the flow speed and watch vortices form in teal and orange on a dark ground, with live drag and lift. An advanced page has a flapping flag, freely swimming fish, blood cells squeezing through a throat, heat-driven convection to paint with a finger, ink that can be unstirred in honey but not in water, and a spinning ball that feels a sideways push. Four challenge levels ask for less drag, a calm wake, a wing or a delivered stream of ink. An accuracy page compares the solver with published benchmark cases. Also called flow lab, 流体实验室, fluid simulator, wind tunnel game, CFD playground.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Draw an obstacle and watch the vortices, pull a flapping flag, feed a swimming fish. A two-dimensional fluid solver running live in your browser, with its results compared against published benchmarks.">
 <meta property="og:title" content="Swirlbox 漩涡盒">
@@ -44,6 +44,7 @@
       <button type="button" data-v="rub" aria-pressed="false" data-i="rub">橡皮</button>
     </div>
     <label class="range" id="widthRow"><span data-i="width">笔粗</span><input id="width" type="range" min="1.5" max="9" step="0.5" value="4"></label>
+    <div id="acts" hidden></div>
     <button type="button" id="undo" data-i="undo">撤销</button>
     <button type="button" id="clear" data-i="clear">清空</button>
     <button type="button" id="again" data-i="again" hidden>重新开始</button>

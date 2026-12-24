@@ -50,7 +50,7 @@ function createFlowSolver(opt) {
   const mask = alloc(n * bytes / 4, Int32Array).fill(-1); // all-ones bits = fluid
   const gx = opt.forced ? alloc(n, Arr) : null, gy = opt.forced ? alloc(n, Arr) : null; // force per cell, set by the caller
   let GA = null, GB = null, temp = null, heatW; if (opt.heat) { GA = alloc(5 * n, Arr); GB = alloc(5 * n, Arr); temp = alloc(n, Arr); }
-  let nu = opt.nu, step = 0, linkCell = new Int32Array(0), linkDir, linkQ, linkFar, nl = 0;
+  let nu = opt.nu, step = 0, linkCell = new Int32Array(0), linkDir, linkQ, linkFar, linkU = null, spin = 0, nl = 0;
   let fx = 0, fy = 0;
   const id = (i, j) => (j + 1) * sx + i + 1;
 
@@ -116,7 +116,20 @@ function createFlowSolver(opt) {
     for (let c = 0; c < n; c++) for (let b = 0; b < bytes / 4; b++) mask[c * bytes / 4 + b] = solid[c] ? 0 : -1;
     nl = L.length; linkCell = Int32Array.from(L); linkDir = Uint8Array.from(D);
     linkQ = Float64Array.from(Q); linkFar = Int32Array.from(F);
-    wallRates();
+    linkU = null; spin = 0; wallRates();
+  }
+  /* Let the obstacle's surface turn about (x, y) with angular speed w (anticlockwise positive) while its outline stays put:
+   * only meaningful for a circle. The moving wall adds 6 W c.u to what bounces back, u taken at the wall point of each link. */
+  function setSpin(x, y, w, reach) { // walls farther than reach from (x, y) stay still
+    if (!linkU) {
+      linkU = new Float64Array(nl);
+      for (let l = 0; l < nl; l++) {
+        const c = linkCell[l], k = linkDir[l], i = c % sx - 1, j = Math.floor(c / sx) - 1;
+        const rx = i + 0.5 + linkQ[l] * CX[k] - x, ry = j + 0.5 + linkQ[l] * CY[k] - y;
+        linkU[l] = Math.hypot(rx, ry) > (reach || Infinity) ? 0 : 6 * W[k] * (CX[k] * ry - CY[k] * rx); // minus c.u for unit speed, u = (-ry, rx): the link points into the wall
+      }
+    }
+    spin = w;
   }
 
   function edge(side, i, j, k) { // ghost cell (i,j), population k entering the domain
@@ -161,8 +174,9 @@ function createFlowSolver(opt) {
     let px = 0, py = 0;
     for (let l = 0; l < nl; l++) {
       const c = linkCell[l], k = linkDir[l], o = OPP[k], q = linkQ[l], out = A[k * n + c];
-      const back = q < 0.5 ? 2 * q * out + (1 - 2 * q) * A[k * n + linkFar[l]]
-        : (out + (2 * q - 1) * A[o * n + c]) / (2 * q);
+      const turn = spin ? spin * linkU[l] : 0;
+      const back = q < 0.5 ? 2 * q * out + (1 - 2 * q) * A[k * n + linkFar[l]] + turn
+        : (out + (2 * q - 1) * A[o * n + c] + turn) / (2 * q);
       A[o * n + c + CX[k] + CY[k] * sx] = back;
       px += CX[k] * (out + back); py += CY[k] * (out + back);
     }
@@ -256,7 +270,7 @@ function createFlowSolver(opt) {
   }
   setViscosity(nu); init(() => [0, 0, 0]);
   return {
-    nx, ny, sx, sy, id, rho, ux, uy, solid, gx, gy, temp, heatIn, run, init, peek, setHeat, initHeat, addHeat, setObstacle, setViscosity, sample,
+    nx, ny, sx, sy, id, rho, ux, uy, solid, gx, gy, temp, heatIn, run, init, peek, setHeat, initHeat, addHeat, setObstacle, setSpin, setViscosity, sample,
     get force() { return [fx, fy]; }, get step() { return step; }, get links() { return nl; }, get nu() { return nu; }, get usesWasm() { return !!wasm; }
   };
 }

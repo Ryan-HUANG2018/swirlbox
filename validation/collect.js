@@ -28,8 +28,12 @@ const flagRow = (n, res, ref) => ({ res, amp: [...ref[0], res.map(q => r(get(`${
 const heavy = flagRow('flag-heavy', [32, 64], [[0.35, 0.38], [0.30, 0.32]]), light = flagRow('flag-light', [64, 96, 128], [[0.096, 0.098], [0.93, 0.95]]);
 // swimmer: Kern & Koumoutsakos (2006), two-dimensional reference case
 const sw = [64, 128, 256].filter(q => fs.existsSync(path.join(dir, `swimmer_${q}.json`))), swimmer = { res: sw, U: [0.54, sw.map(q => r(get('swimmer_' + q).U, 6))], side: [0.04, sw.map(q => r(get('swimmer_' + q).lateral, 6))] };
+// turning cylinder, Reynolds number 200: Mittal & Kumar, J. Fluid Mech. 476 (2003): St 0.1934 and drag 1.316 at rest, no shedding from 1.91 on
+const spins = [0, 1.8, 2, 2.1, 2.2].map(a => { const e = get(`spin-${a}_20`); return { a, cd: r(e.cd, 3), cl: r(e.cl, 2), St: r(e.St, 4), before: r(e.before, 4), swing: r(e.swing, 4) }; });
+const spin = { St: 0.1934, cd: 1.316, stop: 1.91, runs: spins }, couette = [32, 64, 128].map(N => [N, r(get('couette_' + N).error, 6)]);
+const unstir = [0.05, 2, 60].map(Re => { const e = get('unstir_' + Re); return [Re, r(e.stirred.home, 4), r(e.back.home, 4), r(e.back.far, 4)]; });
 const out = {
-  heat, heavy, light, swimmer,
+  heat, heavy, light, swimmer, spin, couette, unstir,
   D, tg, order: r(Math.log(tg[0][1] / tg[3][1]) / Math.log(8), 2), ghia, cavity,
   steady: [row('cd', 5.57, 5.59, 'dfg-2d-1', 'cd', 3), row('cl', 0.0104, 0.011, 'dfg-2d-1', 'cl', 4), row('La', 0.0842, 0.0852, 'dfg-2d-1', 'La', 6), row('dp', 0.1172, 0.1176, 'dfg-2d-1', 'dp', 4)],
   periodic: [row('cdMax', 3.22, 3.24, 'dfg-2d-2', 'cdMax', 3), row('clMax', 0.99, 1.01, 'dfg-2d-2', 'clMax', 3), row('St', 0.295, 0.305, 'dfg-2d-2', 'St', 4), row('dp2', 2.46, 2.5, 'dfg-2d-2', 'dp', 3)]

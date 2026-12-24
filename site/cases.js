@@ -93,6 +93,34 @@ function makeCase(name, res, create, kernel, single) {
       }
     };
   }
+  // Fluid between a turning inner and a resting outer cylinder, compared with the exact solution; res = cells across the box
+  if (name === 'couette') {
+    const N = res, R1 = 0.1275 * N, R2 = 0.4183 * N, C = N / 2, w = 7.2 / N ** 2, T = Math.round(20000 * (N / 60) ** 2), s = create({ ...base, nx: N, ny: N, nu: 0.1, bc: { left: 'wall', right: 'wall', bottom: 'wall', top: 'wall' } });
+    s.setObstacle((i, j) => { const r = Math.hypot(i + 0.5 - C, j + 0.5 - C); return Math.min(r - R1, R2 - r); }); s.setSpin(C, C, w, R1 + 3);
+    return {
+      s, advance(m) { s.run(Math.min(m, T - s.step)); return s.step / T; },
+      result() {
+        const q = w * R1 * R1 / (R2 * R2 - R1 * R1); let e = 0, m = 0;
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = s.id(i, j), x = i + 0.5 - C, y = j + 0.5 - C, r = Math.hypot(x, y), u = q * (R2 * R2 / r - r); if (s.solid[c]) continue; e += (s.ux[c] + u * y / r) ** 2 + (s.uy[c] - u * x / r) ** 2; m += u * u; }
+        return { N, steps: s.step, error: Math.sqrt(e / m) };
+      }
+    };
+  }
+  // Turning cylinder at Reynolds number 200, after Mittal & Kumar, J. Fluid Mech. 476 (2003): 'spin-1.8' = surface at 1.8 times the stream
+  if (name.startsWith('spin')) {
+    const D = res, a = +name.split('-')[1], V = 0.05, nx = 30 * D, ny = 24 * D, cx = 10 * D, cy = 12 * D, T = 200 * D / V, hist = [];
+    const kick = t => { const z = t * V / D / 15; return z < 1 ? 0.07 * Math.sin(2 * Math.PI * z) * Math.sin(Math.PI * z) : 0; };
+    const s = create({ ...base, nx, ny, nu: V * D / 200, sponge: 4 * D, spongeNu: 0.1, inlet: (y, t) => [V, V * kick(t)] });
+    s.setObstacle((i, j) => Math.hypot(i + 0.5 - cx, j + 0.5 - cy) - D / 2); s.setSpin(cx, cy, -a * V / (D / 2)); s.init(() => [0, V, 0]); // clockwise, so the lift points up
+    return {
+      s, hist, advance(m) { for (let q = 0; q < m && s.step < T; q += 20) { s.run(20); const [x, y] = s.force, n = 2 / (V * V * D); hist.push([s.step * V / D, x * n, y * n]); } return s.step / T; },
+      result() {
+        const span = (p, q) => hist.filter(r => r[0] > p && r[0] <= q), mean = (h, k) => h.reduce((v, r) => v + r[k], 0) / h.length, swing = h => (Math.max(...h.map(r => r[2])) - Math.min(...h.map(r => r[2]))) / 2;
+        const h = span(150, 200), m = mean(h, 2), up = []; for (let q = 1; q < h.length; q++) if (h[q - 1][2] < m && h[q][2] >= m) up.push(h[q - 1][0] + (h[q][0] - h[q - 1][0]) * (m - h[q - 1][2]) / (h[q][2] - h[q - 1][2]));
+        return { D, nx, ny, V, steps: s.step, rate: a, cd: mean(h, 1), cl: m, St: up.length > 2 ? (up.length - 1) / (up[up.length - 1] - up[0]) : 0, swing: swing(h), before: swing(span(100, 150)) };
+      }
+    };
+  }
   // Schaefer & Turek channel with cylinder; res = cells per cylinder diameter (multiple of 10)
   const steady = name === 'dfg-2d-1', D = res, H = 4.1 * D, L = 22 * D, Um = (steady ? 0.8 : 1) / D, Re = steady ? 20 : 100;
   const prof = y => 6 * Um * y * (H - y) / (H * H), up = steady ? 0.2 : 1;

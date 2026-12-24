@@ -1,6 +1,6 @@
-/* Scenes where the water and something else act on each other: flags, fish, blood cells, heat.
+/* Scenes where the water and something else act on each other: flags, fish, blood cells, heat, stirred ink, a spinning ball.
  * No DOM here; the page runs this in the worker, validation/scenes.js runs it in Node.
- * Every scene: { nx, ny, U, L, set(params), touch(x, y, dx, dy, down), run(steps), stats(), draw() }. y grows upwards. */
+ * Every scene: { nx, ny, U, L, set(params), touch(x, y, dx, dy, down), run(steps), stats(), draw() }, some also act(name) for buttons and pace (steps per frame). y grows upwards. */
 function createScenes(createFlowSolver, kernel) {
   'use strict';
   const NX = 480; // row length of the picture handed to the page
@@ -188,7 +188,113 @@ function createScenes(createFlowSolver, kernel) {
     };
   }
 
-  const MAKE = { flags, fish, cells, heat };
+  /* Ink stirred by a rod, then the rod retraces its path. The ink is a cloud of points carried by the water, so it never blurs by itself. */
+  function unmix(par) {
+    const nx = 180, ny = 96, R = 6, V = 0.006, C = 20, LONG = 12000, HOME = 3, nu = () => V * 2 * R / par.Re, sim = createFlowSolver({ ...base, nx, ny, nu: nu(), bc: box });
+    const rod = { x: 30, y: 48, u: 0, v: 0 }, KEEP = R + 3;
+    let ink = [], X, Y, X0, Y0, n = 0, path = [], plan = [], goal = null, phase = 'ready', left = 0, home = 1, far = 0, line = [], print = '';
+    function draw0() { // starting picture, as points on a slightly shaken grid
+      ink = []; const put = (x, y, c) => ink.push([x, y, c]), h = 0.72;
+      const shake = k => { const z = Math.sin(12.9898 * k) * 43758.5453; return 0.7 * h * (z - Math.floor(z) - 0.5); };
+      let k = 0; for (let y = 8; y < ny - 8; y += h) for (let x = 44; x < nx - 8; x += h, k++) {
+        const a = x + shake(k), b = y + shake(k * 7 + 3), c = par.ink === 'face' ? face(a - 104, b - 48) : drops(a, b); if (c >= 0) put(a, b, c);
+      }
+      n = ink.length; X = Float64Array.from(ink, p => p[0]); Y = Float64Array.from(ink, p => p[1]); X0 = X.slice(); Y0 = Y.slice();
+    }
+    function face(x, y) { // 0 face, 1 eyes and mouth
+      const r = Math.hypot(x, y); if (r > 31) return -1;
+      if (Math.hypot((Math.abs(x) - 11) / 4, (y - 9) / 6) < 1) return 1;
+      return y < -3 && r > 15 && r < 20.5 ? 1 : 0;
+    }
+    const drops = (x, y) => [[74, 30], [104, 64], [134, 30]].findIndex(([a, b]) => Math.hypot(x - a, y - b) < 17);
+    function fresh() { sim.setViscosity(nu()); sim.init(() => [0, 0, 0]); Object.assign(rod, { x: 30, y: 48, u: 0, v: 0 }); path = []; plan = []; goal = null; phase = 'ready'; left = 0; line = []; draw0(); measure(); print = par.Re + par.ink; }
+    function measure() { let a = 0, d = 0; for (let k = 0; k < n; k++) { const q = Math.hypot(X[k] - X0[k], Y[k] - Y0[k]); d += q; if (q < HOME) a++; } home = a / n; far = d / n / nx; }
+    /* The rod: a round patch of water that is held at the rod's speed. Adding twice the difference makes the mid-step velocity exact. */
+    function before() {
+      sim.gx.fill(0); sim.gy.fill(0);
+      for (let j = Math.floor(rod.y - R - 1); j <= rod.y + R + 1; j++) for (let i = Math.floor(rod.x - R - 1); i <= rod.x + R + 1; i++) {
+        const w = Math.min(1, R + 0.5 - Math.hypot(i + 0.5 - rod.x, j + 0.5 - rod.y)); if (w <= 0) continue;
+        const c = sim.id(i, j), P = sim.peek(c), g = w * (1 + Math.min(1, 3 * sim.nu)); sim.gx[c] = g * (rod.u - P[1]); sim.gy[c] = g * (rod.v - P[2]);
+      }
+      rod.x += rod.u; rod.y += rod.v;
+    }
+    function steer() { // choose the rod's speed for the next chunk of steps
+      if (phase === 'back') {
+        if (path.length) { const [u, v] = path.pop(); rod.u = -u; rod.v = -v; } else { rod.u = rod.v = 0; if (left-- <= 0) phase = 'done'; }
+        return;
+      }
+      if (plan.length && !goal) { const p = plan[0]; if (Math.hypot(p[0] - rod.x, p[1] - rod.y) < V * C) plan.shift(); }
+      const to = goal || plan[0]; let u = 0, v = 0;
+      if (to && path.length < LONG) { const dx = to[0] - rod.x, dy = to[1] - rod.y, d = Math.hypot(dx, dy), s = Math.min(V, d / C); if (d > 0.05) { u = s * dx / d; v = s * dy / d; } }
+      rod.u += 0.4 * (u - rod.u); rod.v += 0.4 * (v - rod.v); if (Math.abs(rod.u) + Math.abs(rod.v) < 1e-5) rod.u = rod.v = 0;
+      const ex = rod.x + C * rod.u, ey = rod.y + C * rod.v; if (ex < KEEP || ex > nx - KEEP) rod.u = 0; if (ey < KEEP || ey > ny - KEEP) rod.v = 0;
+      if (rod.u || rod.v) { path.push([rod.u, rod.v]); phase = 'stir'; }
+    }
+    function carry(h) { // midpoint rule, with the flow half way through the chunk
+      for (let k = 0; k < n; k++) {
+        const a = X[k] + 0.5 * h * sim.sample(sim.ux, X[k], Y[k]), b = Y[k] + 0.5 * h * sim.sample(sim.uy, X[k], Y[k]);
+        X[k] = Math.max(0.5, Math.min(nx - 0.5, X[k] + h * sim.sample(sim.ux, a, b))); Y[k] = Math.max(0.5, Math.min(ny - 0.5, Y[k] + h * sim.sample(sim.uy, a, b)));
+      }
+    }
+    fresh();
+    return {
+      nx, ny, U: V, L: 2 * R, sim, pace: 12,
+      set(p) { par = p; if (par.Re + par.ink !== print) fresh(); },
+      touch(x, y, dx, dy, down) { if (phase === 'back') return; if (down) { plan = []; goal = [Math.max(KEEP + 1, Math.min(nx - KEEP - 1, x)), Math.max(KEEP + 1, Math.min(ny - KEEP - 1, y))]; } else goal = null; },
+      act(what) {
+        if (phase === 'back') return;
+        if (what === 'stir') { plan = []; for (let k = 0; k <= 60; k++) { const t = 2 * Math.PI * k / 60; plan.push([104 - 40 * Math.cos(t), 48 + 27 * Math.sin(2 * t + 0.5)]); } goal = null; }
+        if (what === 'back' && path.length) { phase = 'back'; goal = null; plan = []; left = 60; }
+      },
+      run(steps) {
+        for (let q = 0; q < steps; q += C) {
+          steer(); sim.run(C / 2, before); carry(C); sim.run(C / 2, before);
+          if (sim.step % 200 === 0 && phase !== 'ready' && phase !== 'done') { measure(); line.push(far); if (line.length > 600) line = line.filter((_, k) => k % 2); }
+        }
+        return Number.isFinite(X[0]) && Number.isFinite(sim.ux[sim.id(9, 9)]);
+      },
+      stats() { return { rows: [home, far, par.Re], line, phase, full: path.length >= LONG }; },
+      draw() { const xy = new Float32Array(2 * n), c = new Uint8Array(n); for (let k = 0; k < n; k++) { xy[2 * k] = X[k]; xy[2 * k + 1] = Y[k]; c[k] = ink[k][2]; } return { ink: xy, kind: c, face: par.ink === 'face', rod: [rod.x, rod.y, R] }; }
+    };
+  }
+
+  /* A cylinder whose surface turns: the spinning ball, in two dimensions. Positive spin is clockwise and lifts. */
+  function ball(par) {
+    const nx = 480, ny = 192, D = 24, U = 0.05, X = 120, Y = ny / 2, sim = createFlowSolver({ ...base, forced: false, nx, ny, nu: U * D / par.Re, sponge: 70, spongeNu: 0.12, inlet: (y, t) => { const z = (t - t0) * U / D / 15; return [U, z < 1 ? 0.07 * U * Math.sin(2 * Math.PI * z) * Math.sin(Math.PI * z) : 0]; } });
+    let t0 = 0, spin = 0, turn = 0, F = [0, 0], hist = [], hold = false;
+    const dist = new Float32Array(NX * ny).fill(9);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) dist[j * NX + i] = Math.hypot(i + 0.5 - X, j + 0.5 - Y) - D / 2;
+    sim.setObstacle((i, j) => dist[j * NX + i]); sim.init(() => [0, U, 0]);
+    return {
+      nx, ny, U, L: D, sim, open: true, phi: dist,
+      set(p) { const calm = p.Re === par.Re && p.spin === par.spin; par = p; sim.setViscosity(U * D / p.Re); if (!calm) { hist = []; t0 = sim.step; } },
+      touch(x, y, dx, dy, down) { // a swipe across the ball turns it like a wheel under the finger
+        const rx = x - X, ry = y - Y, r2 = rx * rx + ry * ry; if (!down) { hold = false; return; }
+        if (r2 < 34 * 34) hold = true; if (!hold || r2 < 9 || (!dx && !dy)) return;
+        const want = lim(-(rx * dy - ry * dx) / Math.sqrt(r2) / U * 1.2, 3); par = { ...par, spin: +(par.spin + 0.2 * (want - par.spin)).toFixed(2) }; hist = [];
+      },
+      run(steps) {
+        for (let q = 0; q < steps; q += 20) {
+          spin += (par.spin - spin) * 0.03; sim.setSpin(X, Y, -spin * U / (D / 2)); sim.run(20); turn -= 20 * spin * U / (D / 2);
+          const [a, b] = sim.force, n = 2 / (U * U * D); F = [a * n, b * n]; if (!(Math.abs(F[0]) < 1e4)) return false;
+          if (sim.step % 60 === 0) { hist.push(F[0], F[1]); if (hist.length > 1800) hist.splice(0, 2); }
+        }
+        return true;
+      },
+      stats() { // over the last 30 D/U, leaving out the first 12 after a change
+        const h = hist.slice(Math.max(192, hist.length - 480)), n = h.length / 2; let cd = null, cl = null, St = null, swing = 0;
+        if (n > 60) {
+          cd = cl = 0; for (let k = 0; k < n; k++) { cd += h[2 * k] / n; cl += h[2 * k + 1] / n; }
+          const up = []; let lo = 99, hi = -99; for (let k = 0; k < n; k++) { lo = Math.min(lo, h[2 * k + 1]); hi = Math.max(hi, h[2 * k + 1]); } swing = (hi - lo) / 2;
+          for (let k = 1; k < n; k++) if (h[2 * k - 1] < cl && h[2 * k + 1] >= cl) up.push(k); if (up.length > 2 && swing > 0.04) St = (up.length - 1) * D / ((up[up.length - 1] - up[0]) * 60 * U);
+        }
+        return { rows: [cl, cd, St], swing, line: hist.slice(-1200).filter((_, k) => k % 2), spin: par.spin };
+      },
+      draw() { return { ball: [X, Y, D / 2, turn], force: F }; }
+    };
+  }
+
+  const MAKE = { flags, fish, cells, heat, unmix, ball };
   function pack(out, uv) { // same layout as the tunnel; temperature takes the place of pressure
     const { sim, nx, ny, U, L, phi } = S, { ux, uy, rho, sx, temp } = sim, o = L / (2 * U);
     for (let j = 0; j < ny; j++) for (let i = 0, k = j * NX, c = sim.id(0, j); i < nx; i++, k++, c++) {
